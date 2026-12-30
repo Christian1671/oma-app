@@ -37,7 +37,7 @@ button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding
 #list h3{font-size:2.8vw;margin:3vh 0 0}
 #photo{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #corner{position:fixed;left:2vw;bottom:2vh;background:#000a;color:#fff;font-size:3.5vw;padding:6px 18px;border-radius:14px}
-#tver{position:fixed;right:8px;bottom:4px;font-size:.7rem;color:#888}
+#tver{position:fixed;right:8px;bottom:4px;font-size:.9rem;color:#fff;background:#000c;padding:4px 8px;border-radius:8px;white-space:pre-line;text-align:right}
 #stage{position:fixed;inset:0;background:#000;color:#fff;z-index:9}
 #remote{width:100%;height:100%;object-fit:contain}
 #mini{position:absolute;right:10px;top:max(10px,env(safe-area-inset-top));width:28%;border-radius:12px}
@@ -86,6 +86,7 @@ dialog::backdrop{background:#000a}
   <h1>Oma-App</h1>
   <div id="online" role="status">Suche das Tablet …</div>
   <div id="sync" class="soft"></div>
+  <div id="diag" class="soft" style="white-space:pre-line"></div>
   <button id="call" class="main">Videoanruf starten</button>
   <div id="tabs" class="row">
     <button data-tab="show" aria-pressed="true">Anzeige</button>
@@ -159,7 +160,7 @@ dialog::backdrop{background:#000a}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const VERSION='Version 5.1';
+const VERSION='Version 5.2 Test';
 const $=id=>document.getElementById(id);
 const all=s=>document.querySelectorAll(s);
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
@@ -213,13 +214,20 @@ async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 document.onvisibilitychange=()=>{if(isTablet&&!document.hidden)wake()};
 
 /* Verbindung */
+const logs=[];
+function note(t){
+  logs.push(new Date().toLocaleTimeString('de-DE')+' '+t);if(logs.length>6)logs.shift();
+  $(isTablet?'tver':'diag').textContent=VERSION+' · Kennung '+tabletId.slice(2,6)+'\n'+logs.join('\n');
+}
 function connect(){
   peer=isTablet?new Peer(tabletId):new Peer();
-  peer.on('open',dial);
+  note('Melde mich beim Server an');
+  peer.on('open',()=>{note('Beim Server angemeldet');dial()});
   peer.on('connection',use);
   peer.on('call',incoming);
   peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},3000));
   peer.on('error',e=>{
+    note(e.type==='unavailable-id'?'FEHLER: Ein anderes Gerät oder Fenster ist schon als Tablet angemeldet':'FEHLER: '+e.type);
     if(e.type==='peer-unavailable'){if(call)hangup();conn=null;offline()}
     if(peer.destroyed)setTimeout(connect,5000);
   });
@@ -230,7 +238,10 @@ function dial(){
 function use(c){
   if(conn&&conn!==c)conn.close();
   conn=c;seen=Date.now();
-  c.on('open',()=>{seen=Date.now();if(!isTablet){online();push()}});
+  note(isTablet?'Anfrage vom Handy angekommen':'Rufe das Tablet');
+  c.on('iceStateChanged',x=>note('Direktverbindung: '+x));
+  c.on('error',e=>note('FEHLER Verbindung: '+e.type));
+  c.on('open',()=>{note('VERBUNDEN');seen=Date.now();if(!isTablet){online();push()}});
   c.on('data',m=>{seen=Date.now();receive(m).catch(()=>{})});
   c.on('close',()=>{if(conn===c){conn=null;offline()}});
 }
