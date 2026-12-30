@@ -20,7 +20,7 @@ video{width:100%;background:#000;border-radius:10px;margin-top:8px}
 <body>
 <div id="banner">Anruf: Jemand kann dich jetzt sehen und hören</div>
 <div id="setup">
-  <p>Gib auf beiden Geräten denselben Geheimcode ein (mindestens 16 Zeichen).</p>
+  <p>Gib auf beiden Geräten denselben Geheimcode ein (mindestens 5 Zeichen).</p>
   <input id="code" autocomplete="off" autocapitalize="off" placeholder="Geheimcode">
   <button id="gen">Neuen Code erzeugen</button>
   <button id="tab">Dieses Gerät ist das Tablet</button>
@@ -41,13 +41,13 @@ try{$('code').value=localStorage.getItem('code')||''}catch(e){}
 
 $('gen').onclick=()=>{
   const a=crypto.getRandomValues(new Uint8Array(10));
-  $('code').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
+  $('code').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,5);
 };
 
 async function start(tablet){
   isTablet=tablet;
   const code=$('code').value.trim();
-  if(code.length<16)return say('Der Code braucht mindestens 16 Zeichen.');
+  if(code.length<5)return say('Der Code braucht mindestens 5 Zeichen.');
   try{localStorage.setItem('code',code)}catch(e){}
   audio=new (window.AudioContext||window.webkitAudioContext)();
   try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}
