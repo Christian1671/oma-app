@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Testanruf</title>
+<style>
+:root{--bg:#fff;--fg:#14233b;--acc:#1d5fa7;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2b;--fg:#eef3fa;--acc:#3d86d4}}
+body{margin:0;padding:max(16px,env(safe-area-inset-top)) 16px;background:var(--bg);color:var(--fg);font:20px/1.5 system-ui,sans-serif;max-width:900px;margin-inline:auto}
+button,input{font:inherit;width:100%;box-sizing:border-box;padding:14px;margin:8px 0;border-radius:10px;border:2px solid var(--acc)}
+button{background:var(--acc);color:#fff}
+video{width:100%;background:#000;border-radius:10px;margin-top:8px}
+#mini{width:30%}
+#banner{display:none;background:#b3261e;color:#fff;font-size:2.2rem;font-weight:700;padding:20px;text-align:center}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="banner">Anruf: Jemand kann dich jetzt sehen und hören</div>
+<div id="setup">
+  <p>Gib auf beiden Geräten denselben Geheimcode ein (mindestens 16 Zeichen).</p>
+  <input id="code" autocomplete="off" autocapitalize="off" placeholder="Geheimcode">
+  <button id="gen">Neuen Code erzeugen</button>
+  <button id="tab">Dieses Gerät ist das Tablet</button>
+  <button id="phone">Dieses Gerät ist mein Handy</button>
+</div>
+<p id="status" role="status"></p>
+<button id="call" hidden>Anrufen</button>
+<button id="end" hidden>Auflegen</button>
+<video id="remote" autoplay playsinline hidden></video>
+<video id="mini" autoplay playsinline muted hidden></video>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const say=t=>$('status').textContent=t;
+let peer,stream,current,audio,isTablet,tabletId;
+try{$('code').value=localStorage.getItem('code')||''}catch(e){}
+
+$('gen').onclick=()=>{
+  const a=crypto.getRandomValues(new Uint8Array(10));
+  $('code').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
+};
+
+async function start(tablet){
+  isTablet=tablet;
+  const code=$('code').value.trim();
+  if(code.length<16)return say('Der Code braucht mindestens 16 Zeichen.');
+  try{localStorage.setItem('code',code)}catch(e){}
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}
+  catch(e){return say('Kamera oder Mikrofon sind nicht freigegeben. Bitte in den Einstellungen erlauben.')}
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  tabletId='t-'+[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
+  $('setup').hidden=true;
+  if(!tablet){stream.getTracks().forEach(t=>t.enabled=true);$('mini').srcObject=stream;$('mini').hidden=false}
+  if(tablet){try{await navigator.wakeLock.request('screen')}catch(e){}}
+  connect();
+}
+
+function connect(){
+  say('Verbinde …');
+  peer=tablet_or_phone();
+  peer.on('open',()=>{say(isTablet?'Bereit für Anrufe.':'Bereit.');$('call').hidden=isTablet});
+  peer.on('call',incoming);
+  peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},3000));
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable'){hangup();say('Das Tablet ist nicht erreichbar.')}
+    else{say('Verbindungsproblem ('+e.type+'). Neuer Versuch …');
+      if(peer.destroyed)setTimeout(connect,5000)}
+  });
+}
+const tablet_or_phone=()=>isTablet?new Peer(tabletId):new Peer();
+
+function incoming(c){
+  if(!isTablet||current)return c.close();
+  current=c;
+  $('banner').style.display='block';
+  const o=audio.createOscillator(),g=audio.createGain();
+  g.gain.value=.3;o.frequency.value=660;o.connect(g).connect(audio.destination);
+  audio.resume();o.start();o.stop(audio.currentTime+1);
+  setTimeout(()=>{if(current===c){c.answer(stream);wire(c)}},3000);
+  c.on('close',hangup);
+}
+
+function wire(c){
+  c.on('stream',s=>{
+    const v=$('remote');v.srcObject=s;v.hidden=false;$('end').hidden=false;
+    v.play().then(()=>say('Verbunden.')).catch(()=>say('Ton blockiert: bitte einmal auf das Video tippen.'));
+    v.onclick=()=>v.play();
+  });
+  c.on('close',hangup);
+}
+
+function hangup(){
+  const c=current;current=null;
+  if(c)c.close();
+  $('banner').style.display='none';
+  $('remote').hidden=true;$('remote').srcObject=null;
+  $('end').hidden=true;$('call').hidden=isTablet;
+  say(isTablet?'Bereit für Anrufe.':'Bereit.');
+}
+
+$('tab').onclick=()=>start(true);
+$('phone').onclick=()=>start(false);
+$('call').onclick=()=>{
+  current=peer.call(tabletId,stream);
+  $('call').hidden=true;$('end').hidden=false;say('Rufe an …');
+  wire(current);
+};
+$('end').onclick=hangup;
+</script>
+</body>
+</html>
