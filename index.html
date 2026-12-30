@@ -160,7 +160,11 @@ dialog::backdrop{background:#000a}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const VERSION='Version 5.3 Test';
+const VERSION='Version 5.5 Test';
+/* Umweg-Server (TURN): hier die drei Angaben vom Anbieter zwischen die ' ' eintragen */
+const TURN_SERVER='';   // Adresse mit Port, z. B. name.anbieter.com:3478 (ohne "turn:")
+const TURN_USER='';
+const TURN_PASSWORT='';
 const $=id=>document.getElementById(id);
 const all=s=>document.querySelectorAll(s);
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
@@ -188,9 +192,9 @@ async function init(tablet){
   if(tablet){
     audio=new (window.AudioContext||window.webkitAudioContext)();
     if(!await media())return;
-  }else if(await media()){
-    // Kamera-/Mikrofonfreigabe vor dem Verbinden holen, sonst bietet der Browser weniger Netzwerkwege an
-    stream.getTracks().forEach(t=>t.stop());stream=null;
+  }else{
+    // Wie in der funktionierenden Testanruf-Version: Kamera und Mikro vor dem Verbinden öffnen und offen lassen
+    await media();
   }
   store('role',tablet?'tab':'phone');
   const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
@@ -223,7 +227,9 @@ function note(t){
   $(isTablet?'tver':'diag').textContent=VERSION+' · Kennung '+tabletId.slice(2,6)+'\n'+logs.join('\n');
 }
 function connect(){
-  peer=isTablet?new Peer(tabletId):new Peer();
+  const opts=TURN_SERVER?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:['turn:'+TURN_SERVER,'turn:'+TURN_SERVER+'?transport=tcp'],username:TURN_USER,credential:TURN_PASSWORT}]}}:{};
+  note(TURN_SERVER?'Umweg-Server ist eingetragen':'Kein eigener Umweg-Server eingetragen');
+  peer=isTablet?new Peer(tabletId,opts):new Peer(opts);
   note('Melde mich beim Server an');
   peer.on('open',()=>{note('Beim Server angemeldet');dial()});
   peer.on('connection',use);
@@ -242,6 +248,8 @@ function use(c){
   if(conn&&conn!==c)conn.close();
   conn=c;seen=Date.now();
   note(isTablet?'Anfrage vom Handy angekommen':'Rufe das Tablet');
+  let relay=false;
+  c.peerConnection?.addEventListener('icecandidate',e=>{if(!relay&&e.candidate?.type==='relay'){relay=true;note('Umweg-Server antwortet')}});
   c.on('iceStateChanged',x=>note('Direktverbindung: '+x));
   c.on('error',e=>note('FEHLER Verbindung: '+e.type));
   c.on('open',()=>{note('VERBUNDEN');seen=Date.now();if(!isTablet){online();push()}});
@@ -521,7 +529,6 @@ function hangup(){
   $('stage').hidden=true;$('remote').srcObject=null;$('info').textContent='';
   if(!isTablet)send({t:'bye'});
   try{if(c)c.close()}catch(e){}
-  if(!isTablet&&stream){stream.getTracks().forEach(t=>t.stop());stream=null}
 }
 $('call').onclick=async()=>{
   if(!peer||!peer.open||!conn||!conn.open)return alert('Das Tablet ist gerade nicht erreichbar.');
