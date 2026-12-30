@@ -160,7 +160,7 @@ dialog::backdrop{background:#000a}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const VERSION='Version 5.3 Test';
+const VERSION='Version 5.4 Test';
 const $=id=>document.getElementById(id);
 const all=s=>document.querySelectorAll(s);
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
@@ -188,9 +188,9 @@ async function init(tablet){
   if(tablet){
     audio=new (window.AudioContext||window.webkitAudioContext)();
     if(!await media())return;
-  }else if(await media()){
-    // Kamera-/Mikrofonfreigabe vor dem Verbinden holen, sonst bietet der Browser weniger Netzwerkwege an
-    stream.getTracks().forEach(t=>t.stop());stream=null;
+  }else{
+    // Wie in der funktionierenden Testanruf-Version: Kamera und Mikro vor dem Verbinden öffnen und offen lassen
+    await media();
   }
   store('role',tablet?'tab':'phone');
   const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
@@ -521,7 +521,6 @@ function hangup(){
   $('stage').hidden=true;$('remote').srcObject=null;$('info').textContent='';
   if(!isTablet)send({t:'bye'});
   try{if(c)c.close()}catch(e){}
-  if(!isTablet&&stream){stream.getTracks().forEach(t=>t.stop());stream=null}
 }
 $('call').onclick=async()=>{
   if(!peer||!peer.open||!conn||!conn.open)return alert('Das Tablet ist gerade nicht erreichbar.');
