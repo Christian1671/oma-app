@@ -96,12 +96,12 @@ dialog::backdrop{background:#000a}
     <h2>Das zeigt das Tablet</h2>
     <button data-view="cal">Kalender und Uhr</button>
     <button data-view="grid">Wochenkalender</button>
-    <div class="sub"><label>Wie viele Wochen?<select id="weeks"><option value="2">2 Wochen</option><option value="3">3 Wochen</option><option value="4">4 Wochen</option></select></label></div>
+    <div class="sub" data-for="grid" hidden><label>Wie viele Wochen?<select id="weeks"><option value="2">2 Wochen</option><option value="3">3 Wochen</option><option value="4">4 Wochen</option></select></label></div>
     <button data-view="one">Ein festes Foto</button>
     <button data-view="show">Diashow</button>
-    <div class="sub"><label>Jedes Foto zeigen für<select id="sec"><option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option></select></label></div>
+    <div class="sub" data-for="show" hidden><label>Jedes Foto zeigen für<select id="sec"><option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option></select></label></div>
     <button data-view="mix">Fotos und Kalender im Wechsel</button>
-    <div class="sub">
+    <div class="sub" data-for="mix" hidden>
       <label>Kalender kommt nach<select id="every"><option value="1">jedem Foto</option><option value="3">3 Fotos</option><option value="5">5 Fotos</option><option value="10">10 Fotos</option></select></label>
       <label>Kalender bleibt für<select id="calsec"><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="120">2 Minuten</option><option value="300">5 Minuten</option><option value="900">15 Minuten</option></select></label>
       <label>Welcher Kalender?<select id="mixcal"><option value="grid">Wochenkalender</option><option value="cal">Kalender und Uhr</option></select></label>
@@ -159,11 +159,11 @@ dialog::backdrop{background:#000a}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const VERSION='Version 5.0';
+const VERSION='Version 5.1';
 const $=id=>document.getElementById(id);
 const all=s=>document.querySelectorAll(s);
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
-let isTablet,peer,conn,call,stream,audio,tabletId,seen=0,editId,since=Date.now(),color='',lastBytes=0,missing=0,micOn=true,wallKey='',shown=new Date(),mode,chosen,camOn=true,stats;
+let isTablet,peer,conn,call,stream,audio,tabletId,seen=0,editId,since=Date.now(),color='',opened='',lastBytes=0,missing=0,micOn=true,wallKey='',shown=new Date(),mode,chosen,camOn=true,stats;
 let state={ts:0,events:[],view:'cal',one:'',skip:[],weeks:3,every:5,calsec:120,mixcal:'grid',sec:30,ids:[]},pics={};
 all('.ver').forEach(e=>e.textContent=VERSION);
 $('tver').textContent=VERSION;
@@ -202,7 +202,7 @@ async function init(tablet){
 async function media(){
   if(stream&&stream.getTracks().every(t=>t.readyState==='live'))return true;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:isTablet?640:1280},height:{ideal:isTablet?360:720},frameRate:{ideal:isTablet?20:30}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:isTablet?640:960},height:{ideal:isTablet?360:540},frameRate:{ideal:isTablet?20:30}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     return true;
   }catch(e){
     const t='Bitte Kamera und Mikrofon in den Einstellungen erlauben.';
@@ -236,14 +236,16 @@ function use(c){
 }
 function send(m){if(conn&&conn.open)conn.send(m)}
 function beat(){
-  if(conn&&Date.now()-seen>30000){conn.close();conn=null;offline()}
-  send({t:'ping'});dial();
+  if(conn&&Date.now()-seen>30000){if(call)hangup();conn.close();conn=null;offline()}
+  if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();
+  send({t:'ping',call:!!call});dial();
 }
 function online(){$('online').textContent='🟢 Tablet ist online'}
 function offline(){if(!isTablet){$('online').textContent='🔴 Tablet ist nicht erreichbar';$('sync').textContent='Änderungen werden übertragen, sobald es wieder da ist.'}}
 
 async function receive(m){
   if(isTablet){
+    if(call&&(m.t==='bye'||(m.t==='ping'&&m.call===false)))hangup();
     if(m.t==='state'){
       for(const id of state.ids)if(!m.s.ids.includes(id)){delete pics[id];await del('p:'+id)}
       state=m.s;await put('state',state);since=Date.now();draw();
@@ -342,6 +344,7 @@ function fit(box){
 /* Handy-Oberfläche */
 function render(){
   all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===state.view));
+  all('.sub').forEach(d=>d.hidden=d.dataset.for!==opened);
   $('sec').value=state.sec;$('weeks').value=state.weeks;$('every').value=state.every;$('calsec').value=state.calsec;$('mixcal').value=state.mixcal;
   const dur=x=>x<60?x+' Sekunden':x===60?'1 Minute':x/60+' Minuten';
   $('sum').textContent='So läuft es: '+(state.every===1?'1 Foto':state.every+' Fotos')+' für je '+dur(state.sec)+', dann der Kalender für '+dur(state.calsec)+', dann von vorn.';
@@ -421,7 +424,7 @@ $('save').onclick=()=>{
   state.events.push({id:editId||Date.now().toString(36),title,date,time:$('etime').value,rep:+$('rep').value,color});
   reset();changed();
 };
-all('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;if(v==='one'||v==='show'||v==='mix')return openPick(v);state.view=v;changed()});
+all('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;opened=v;render();if(v==='one'||v==='show'||v==='mix')return openPick(v);state.view=v;changed()});
 all('[data-c]').forEach(b=>b.onclick=()=>pickColor(b.dataset.c));
 for(const k of ['every','calsec'])$(k).onchange=()=>{state[k]=+$(k).value;changed()};
 $('mixcal').onchange=()=>{state.mixcal=$('mixcal').value;changed()};
@@ -439,15 +442,23 @@ function stage(){
   $('banner').hidden=!isTablet;
 }
 function incoming(c){
-  if(!isTablet||call)return c.close();
+  if(!isTablet)return c.close();
+  if(call)hangup();
   call=c;stage();
   c.on('close',()=>{if(call===c)hangup()});
   audio.resume();
   const o=audio.createOscillator(),g=audio.createGain();
   g.gain.value=.3;o.frequency.value=660;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+1);
-  setTimeout(async()=>{if(call===c&&await media()){c.answer(stream,{sdpTransform:h264});wire(c)}},3000);
+  setTimeout(async()=>{if(call!==c)return;
+    if(await media()){c.answer(stream);wire(c)}else hangup();},3000);
 }
 function wire(c){
+  const pc=c.peerConnection;
+  if(pc)pc.addEventListener('connectionstatechange',()=>{
+    if(call!==c)return;
+    if(pc.connectionState==='failed')hangup();
+    if(pc.connectionState==='disconnected')setTimeout(()=>{if(call===c&&pc.connectionState!=='connected')hangup()},8000);
+  });
   c.on('stream',s=>{
     const v=$('remote');if(v.srcObject!==s)v.srcObject=s;
     v.onclick=()=>v.play();
@@ -455,21 +466,12 @@ function wire(c){
     boost(c);
   });
 }
-/* H.264 bevorzugen: das kann das iPad in Hardware abspielen */
-function h264(sdp){
-  const ids=[...sdp.matchAll(/a=rtpmap:(\d+) H264\//g)].map(m=>m[1]);
-  return sdp.replace(/(m=video \d+ \S+) ([\d ]+)/,(all,head,list)=>{
-    const l=list.trim().split(' ');
-    return head+' '+[...l.filter(x=>ids.includes(x)),...l.filter(x=>!ids.includes(x))].join(' ');
-  });
-}
 function boost(c){
   c.peerConnection.getSenders().forEach(x=>{
     if(!x.track||x.track.kind!=='video')return;
     const p=x.getParameters();
     if(!p.encodings||!p.encodings.length)return;
-    p.encodings[0].maxBitrate=isTablet?600000:2500000;
-    p.degradationPreference='balanced';
+    p.encodings[0].maxBitrate=isTablet?600000:1500000;
     x.setParameters(p).catch(()=>{});
   });
 }
@@ -500,9 +502,11 @@ function tracks(){
   $('mic').setAttribute('aria-pressed',!micOn);$('cam').setAttribute('aria-pressed',!camOn);
 }
 function hangup(){
-  const c=call;call=null;if(c)c.close();
+  const c=call;call=null;
   clearInterval(stats);
   $('stage').hidden=true;$('remote').srcObject=null;$('info').textContent='';
+  if(!isTablet)send({t:'bye'});
+  try{if(c)c.close()}catch(e){}
   if(!isTablet&&stream){stream.getTracks().forEach(t=>t.stop());stream=null}
 }
 $('call').onclick=async()=>{
@@ -510,7 +514,7 @@ $('call').onclick=async()=>{
   if(!await media())return;
   micOn=camOn=true;lastBytes=0;tracks();
   $('mini').srcObject=stream;stage();$('info').textContent='Rufe an …';
-  const c=call=peer.call(tabletId,stream,{sdpTransform:h264});
+  const c=call=peer.call(tabletId,stream);
   wire(c);c.on('close',()=>{if(call===c)hangup()});
   stats=setInterval(quality,2000);
 };
