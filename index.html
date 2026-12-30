@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta http-equiv="Cache-Control" content="no-cache">
-<title>Küchenfenster</title>
+<title>Oma-App</title>
 <style>
 :root{--bg:#eef4f2;--card:#fff;--fg:#132e2b;--soft:#526a66;--line:#c3d8d3;--acc:#0d6b61;--on:#fff;--red:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1c1b;--card:#172c2a;--fg:#eaf4f2;--soft:#9fbab5;--line:#31504c;--acc:#5cc2b2;--on:#06211e}}
@@ -45,23 +45,35 @@ button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding
 #bar button{font-size:.95rem}
 #info{position:absolute;left:10px;top:max(10px,env(safe-area-inset-top));background:#000a;padding:4px 10px;border-radius:10px;font-size:.8rem;max-width:65%}
 #banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:var(--red);padding:2px 14px;border-radius:20px;font-size:1rem;white-space:nowrap}
+dialog{width:min(94vw,520px);max-height:88vh;border:0;border-radius:18px;background:var(--bg);color:var(--fg);padding:14px}
+dialog::backdrop{background:#000a}
+#pthumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+#month{flex:1;text-align:center;margin:12px 0}#prev,#next{width:60px}
+#pgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+#pgrid button{padding:0;margin:0;min-height:54px;border-radius:10px;font-size:1rem;line-height:1.2}
+#pgrid button.today{border-color:var(--acc);border-width:4px}
+#pgrid .off{opacity:.45}#pgrid small{display:block;color:var(--acc);font-weight:700;min-height:1.2em}
+#wall{position:fixed;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5vw;padding:1vh 1vw 2vh;background:var(--bg)}
+#wall .head{grid-column:1/-1;font-size:3.2vw;font-weight:750;text-align:center}
+#wall .wd{font-size:1.7vw;font-weight:700;text-align:center}
+.cell{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:.4vw;overflow:hidden;font-size:1.55vw;line-height:1.2;overflow-wrap:anywhere}
+.cell b{font-size:2.1vw}.cell.past{opacity:.4}.cell.today{border:.6vw solid var(--acc)}
+.cell div{margin-top:.5vh;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
 <main id="setup">
-  <h1>Küchenfenster</h1>
+  <h1>Oma-App</h1>
   <p class="soft ver"></p>
   <p>Gib auf beiden Geräten denselben Geheimcode ein.</p>
   <input id="code" autocomplete="off" autocapitalize="off" placeholder="Geheimcode">
-  <button id="gen">Neuen langen Code erzeugen</button>
   <button id="asTab" class="main">Tablet starten</button>
   <button id="asPhone">Dieses Gerät ist mein Handy</button>
-  <button id="reload">Neueste Version laden</button>
   <p id="err" role="alert"></p>
 </main>
 
 <main id="phone" hidden>
-  <h1>Küchenfenster</h1>
+  <h1>Oma-App</h1>
   <div id="online" role="status">Suche das Tablet …</div>
   <div id="sync" class="soft"></div>
   <button id="call" class="main">Videoanruf starten</button>
@@ -73,6 +85,8 @@ button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding
   <section id="show">
     <h2>Das zeigt das Tablet</h2>
     <button data-view="cal">Kalender und Uhr</button>
+    <button data-view="grid">Wochenkalender</button>
+    <select id="weeks" aria-label="Wochen im Kalender"><option value="2">Kalender: 2 Wochen</option><option value="3">Kalender: 3 Wochen</option><option value="4">Kalender: 4 Wochen</option></select>
     <button data-view="one">Ein festes Foto</button>
     <button data-view="show">Diashow</button>
     <h2>Jedes Foto in der Diashow zeigen für</h2>
@@ -87,18 +101,28 @@ button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding
     <div id="thumbs"></div>
   </section>
   <section id="cals" hidden>
-    <h2>Termin eintragen</h2>
-    <input id="title" placeholder="Was? z. B. Pflegedienst kommt" maxlength="60">
-    <div class="row"><input id="edate" type="date" aria-label="Datum"><input id="etime" type="time" aria-label="Uhrzeit"></div>
-    <select id="rep"><option value="0">Einmalig</option><option value="1">Jeden Tag</option><option value="7">Jede Woche</option></select>
-    <button id="save" class="main">Termin speichern</button>
-    <h2>Eingetragene Termine</h2>
-    <div id="events"></div>
+    <div class="row"><button id="prev" aria-label="Voriger Monat">‹</button><h2 id="month"></h2><button id="next" aria-label="Nächster Monat">›</button></div>
+    <p class="soft">Tippe auf einen Tag, um Termine einzutragen oder zu ändern.</p>
+    <div id="pgrid"></div>
   </section>
 </main>
 
+<dialog id="pick">
+  <h2 id="ptitle"></h2><div id="pthumbs"></div>
+  <button id="pok" class="main">Auf dem Tablet zeigen</button><button class="close">Abbrechen</button>
+</dialog>
+<dialog id="daybox">
+  <h2 id="dtitle"></h2><div id="events"></div>
+  <h2 id="ftitle">Neuer Termin</h2>
+  <input id="title" placeholder="Was? z. B. Pflegedienst kommt" maxlength="60">
+  <div class="row"><input id="edate" type="date" aria-label="Datum"><input id="etime" type="time" aria-label="Uhrzeit"></div>
+  <select id="rep"><option value="0">Einmalig</option><option value="1">Jeden Tag</option><option value="7">Jede Woche</option></select>
+  <button id="save" class="main">Termin speichern</button><button class="close">Fertig</button>
+</dialog>
+
 <div id="tablet" hidden>
   <div id="board"><div id="clock"></div><div id="day"></div><div id="date"></div><div id="list"></div></div>
+  <div id="wall" hidden></div>
   <img id="photo" alt="" hidden>
   <div id="corner" hidden></div>
   <div id="tver"></div>
@@ -118,12 +142,12 @@ button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const VERSION='Version 3.0';
+const VERSION='Version 4.0';
 const $=id=>document.getElementById(id);
 const all=s=>document.querySelectorAll(s);
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
-let isTablet,peer,conn,call,stream,audio,tabletId,seen=0,editId,slide=0,slideAt=0,missing=0,micOn=true,camOn=true,stats;
-let state={ts:0,events:[],view:'cal',one:'',sec:30,ids:[]},pics={};
+let isTablet,peer,conn,call,stream,audio,tabletId,seen=0,editId,slide=0,slideAt=0,missing=0,micOn=true,wallKey='',shown=new Date(),mode,chosen,camOn=true,stats;
+let state={ts:0,events:[],view:'cal',one:'',skip:[],weeks:3,sec:30,ids:[]},pics={};
 all('.ver').forEach(e=>e.textContent=VERSION);
 $('tver').textContent=VERSION;
 $('code').value=store('code')||'';
@@ -235,7 +259,10 @@ function draw(){
   const now=new Date(),time=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   const weekday=now.toLocaleDateString('de-DE',{weekday:'long'}),h=now.getHours();
   const part=h<5?'Nacht':h<11?'Morgen':h<14?'Mittag':h<18?'Nachmittag':h<22?'Abend':'Nacht';
-  const ids=state.ids.filter(id=>pics[id]);
+  let ids=state.ids.filter(id=>pics[id]);
+  if(state.view==='show')ids=ids.filter(i=>!state.skip.includes(i));
+  $('wall').hidden=state.view!=='grid';
+  if(state.view==='grid'){$('photo').hidden=$('corner').hidden=$('board').hidden=true;wall(now,weekday,time);return}
   let id='';
   if(state.view==='one')id=pics[state.one]?state.one:ids[0];
   if(state.view==='show'&&ids.length){
@@ -258,27 +285,81 @@ function draw(){
   $('list').replaceChildren(...rows);
 }
 
+const dayEvents=day=>state.events.filter(e=>on(e,day)).sort((a,b)=>a.time.localeCompare(b.time));
+const monday=d=>{const m=new Date(d);m.setHours(12,0,0,0);m.setDate(m.getDate()-(m.getDay()+6)%7);return m};
+function wall(now,weekday,time){
+  const key=time+iso(now)+state.ts+state.weeks;if(key===wallKey)return;wallKey=key;
+  const n=state.weeks,max=n===2?5:n===3?3:2,today=iso(now),d=monday(now);
+  const items=[el('div',weekday+', '+now.toLocaleDateString('de-DE',{day:'numeric',month:'long'})+', '+time+' Uhr','head')];
+  ['Mo','Di','Mi','Do','Fr','Sa','So'].forEach(w=>items.push(el('div',w,'wd')));
+  for(let i=0;i<n*7;i++,d.setDate(d.getDate()+1)){
+    const day=iso(d),c=el('div','','cell'+(day===today?' today':day<today?' past':''));
+    c.append(el('b',i===0||d.getDate()===1?d.getDate()+'. '+d.toLocaleDateString('de-DE',{month:'short'}):d.getDate()+'.'));
+    const list=dayEvents(day);
+    list.slice(0,max).forEach(e=>c.append(el('div',(e.time?e.time+' ':'')+e.title)));
+    if(list.length>max)c.append(el('div','+'+(list.length-max)+' weitere'));
+    items.push(c);
+  }
+  $('wall').style.gridTemplateRows='auto auto repeat('+n+',minmax(0,1fr))';
+  $('wall').replaceChildren(...items);
+}
+
 /* Handy-Oberfläche */
 function render(){
   all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===state.view));
-  $('sec').value=state.sec;
+  $('sec').value=state.sec;$('weeks').value=state.weeks;
   $('thumbs').replaceChildren(...state.ids.filter(id=>pics[id]).map(id=>{
     const box=el('div','','th'+(state.one===id?' sel':'')),img=new Image(),x=el('button','✕');
     img.src=pics[id];img.alt='Foto am Tablet zeigen';
-    img.onclick=()=>{state.one=id;state.view='one';changed()};
+    img.onclick=()=>openPick('one',id);
     x.setAttribute('aria-label','Foto löschen');
     x.onclick=async()=>{if(!confirm('Foto löschen?'))return;state.ids=state.ids.filter(i=>i!==id);delete pics[id];await del('p:'+id);changed()};
     box.append(img,x);return box;
   }));
-  const today=iso(new Date());
-  const list=state.events.filter(e=>e.rep||e.date>=today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
-  $('events').replaceChildren(...list.map(e=>{
+  month();day();
+}
+function month(){
+  const m=shown.getMonth(),y=shown.getFullYear(),d=monday(new Date(y,m,1)),last=new Date(y,m+1,0,12);
+  $('month').textContent=shown.toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+  const items=['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>el('b',w));
+  while(d<=last||d.getDay()!==1){
+    const k=iso(d),n=dayEvents(k).length,b=el('button',d.getDate(),(d.getMonth()!==m?'off ':'')+(k===iso(new Date())?'today':''));
+    b.append(el('small',n>3?'● '+n:'●'.repeat(n)));
+    b.onclick=()=>{chosen=k;reset();day();$('daybox').showModal()};
+    items.push(b);d.setDate(d.getDate()+1);
+  }
+  $('pgrid').replaceChildren(...items);
+}
+function reset(){editId=null;$('title').value='';$('etime').value='';$('rep').value='0';$('edate').value=chosen;$('ftitle').textContent='Neuer Termin'}
+function day(){
+  if(!chosen)return;
+  $('dtitle').textContent=new Date(chosen+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  $('events').replaceChildren(...dayEvents(chosen).map(e=>{
     const row=el('div','','ev'),ed=el('button','Ändern'),x=el('button','Löschen');
-    const when=e.rep===1?'Täglich':e.rep===7?'Jede Woche '+new Date(e.date+'T12:00').toLocaleDateString('de-DE',{weekday:'long'}):new Date(e.date+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'numeric'});
-    ed.onclick=()=>{editId=e.id;$('title').value=e.title;$('edate').value=e.date;$('etime').value=e.time;$('rep').value=e.rep;$('title').scrollIntoView({block:'center'})};
-    x.onclick=()=>{if(!confirm('Termin löschen?'))return;state.events=state.events.filter(i=>i.id!==e.id);changed()};
-    row.append(el('span',when+(e.time?', '+e.time:'')+': '+e.title),ed,x);return row;
+    ed.onclick=()=>{editId=e.id;$('title').value=e.title;$('edate').value=e.date;$('etime').value=e.time;$('rep').value=e.rep;$('ftitle').textContent='Termin ändern'};
+    x.onclick=()=>{if(!confirm(e.rep?'Alle Wiederholungen löschen?':'Termin löschen?'))return;state.events=state.events.filter(i=>i.id!==e.id);reset();changed()};
+    row.append(el('span',(e.time?e.time+' ':'')+e.title+(e.rep?' (wiederholt)':'')),ed,x);return row;
   }));
+}
+function openPick(m,id){
+  mode=m;const ids=state.ids.filter(i=>pics[i]);
+  let sel=new Set(m==='show'?ids.filter(i=>!state.skip.includes(i)):[id||state.one].filter(i=>pics[i]));
+  const paint=()=>{
+    $('ptitle').textContent=!ids.length?'Lade zuerst unter „Fotos“ Bilder hoch.':m==='one'?'Welches Foto?':'Diashow: '+sel.size+' Fotos ausgewählt';
+    $('pok').disabled=!sel.size;
+    $('pthumbs').replaceChildren(...ids.map(i=>{
+      const box=el('div','','th'+(sel.has(i)?' sel':'')),img=new Image();img.src=pics[i];img.alt='Foto';
+      if(sel.has(i))box.append(el('button','✓','main'));
+      box.prepend(img);
+      box.onclick=()=>{if(m==='one')sel=new Set([i]);else sel.has(i)?sel.delete(i):sel.add(i);paint()};
+      return box;
+    }));
+  };
+  $('pok').onclick=()=>{
+    if(mode==='one')state.one=[...sel][0];else state.skip=ids.filter(i=>!sel.has(i));
+    state.view=mode;$('pick').close();changed();
+  };
+  paint();$('pick').showModal();
 }
 async function shrink(file){
   const b=await createImageBitmap(file),f=Math.min(1,1600/Math.max(b.width,b.height));
@@ -300,9 +381,13 @@ $('save').onclick=()=>{
   if(!title||!date)return alert('Bitte Text und Datum eintragen.');
   state.events=state.events.filter(e=>e.id!==editId);
   state.events.push({id:editId||Date.now().toString(36),title,date,time:$('etime').value,rep:+$('rep').value});
-  editId=null;$('title').value='';$('etime').value='';$('rep').value='0';changed();
+  reset();changed();
 };
-all('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;changed()});
+all('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;if(v==='one'||v==='show')return openPick(v);state.view=v;changed()});
+$('weeks').onchange=()=>{state.weeks=+$('weeks').value;changed()};
+$('prev').onclick=()=>{shown=new Date(shown.getFullYear(),shown.getMonth()-1,1);month()};
+$('next').onclick=()=>{shown=new Date(shown.getFullYear(),shown.getMonth()+1,1);month()};
+all('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('sec').onchange=()=>{state.sec=+$('sec').value;changed()};
 all('[data-tab]').forEach(b=>b.onclick=()=>all('[data-tab]').forEach(o=>{o.setAttribute('aria-pressed',o===b);$(o.dataset.tab).hidden=o!==b}));
 
@@ -380,10 +465,8 @@ $('cam').onclick=()=>{camOn=!camOn;tracks()};
 $('end').onclick=hangup;
 
 /* Start */
-$('gen').onclick=()=>{$('code').value=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('')};
 $('asTab').onclick=()=>init(true);
 $('asPhone').onclick=()=>init(false);
-$('reload').onclick=()=>location.replace(location.pathname+'?neu='+Date.now());
 $('change').onclick=()=>{store('role','');location.reload()};
 if(store('role')==='phone'&&$('code').value)init(false);
 </script>
