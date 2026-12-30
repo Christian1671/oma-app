@@ -19,6 +19,8 @@ video{width:100%;background:#000;border-radius:18px}
 #bar button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 #banner{display:none;background:#b3261e;color:#fff;font-size:2rem;font-weight:700;padding:20px;border-radius:18px}
 [hidden],#bar[hidden]{display:none}
+.incall #remote{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;border-radius:0;z-index:5}
+.incall #banner{position:fixed;top:0;left:0;right:0;z-index:6;font-size:1.3rem;padding:max(10px,env(safe-area-inset-top)) 10px 10px;border-radius:0;opacity:.92}
 </style>
 </head>
 <body>
@@ -58,7 +60,7 @@ async function start(tablet){
   if(code.length<5)return say('Der Code braucht mindestens 5 Zeichen.');
   try{localStorage.setItem('code',code)}catch(e){}
   audio=new (window.AudioContext||window.webkitAudioContext)();
-  try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}})}
   catch(e){return say('Kamera oder Mikrofon sind nicht freigegeben. Bitte in den Einstellungen erlauben.')}
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
   tabletId='t-'+[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
@@ -86,6 +88,7 @@ function incoming(c){
   if(!isTablet||current)return c.close();
   current=c;
   $('banner').style.display='block';
+  document.body.classList.add('incall');
   const o=audio.createOscillator(),g=audio.createGain();
   g.gain.value=.3;o.frequency.value=660;o.connect(g).connect(audio.destination);
   audio.resume();o.start();o.stop(audio.currentTime+1);
@@ -95,17 +98,29 @@ function incoming(c){
 
 function wire(c){
   c.on('stream',s=>{
-    const v=$('remote');v.srcObject=s;v.hidden=false;$('end').hidden=false;
+    const v=$('remote');v.srcObject=s;v.hidden=false;$('end').hidden=isTablet;
+    boost(c);
     v.play().then(()=>say('Verbunden.')).catch(()=>say('Ton blockiert: bitte einmal auf das Video tippen.'));
     v.onclick=()=>v.play();
   });
   c.on('close',hangup);
 }
 
+function boost(c){
+  c.peerConnection.getSenders().forEach(x=>{
+    if(!x.track||x.track.kind!=='video')return;
+    const p=x.getParameters();
+    if(!p.encodings||!p.encodings.length)return;
+    p.encodings[0].maxBitrate=2500000;
+    x.setParameters(p).catch(()=>{});
+  });
+}
+
 function hangup(){
   const c=current;current=null;
   if(c)c.close();
   $('banner').style.display='none';
+  document.body.classList.remove('incall');
   $('remote').hidden=true;$('remote').srcObject=null;
   $('end').hidden=true;$('call').hidden=isTablet;
   say(isTablet?'Bereit für Anrufe.':'Bereit.');
