@@ -6,15 +6,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Testanruf</title>
 <style>
-:root{--bg:#fff;--fg:#14233b;--acc:#1d5fa7;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#101a2b;--fg:#eef3fa;--acc:#3d86d4}}
-body{margin:0;padding:max(16px,env(safe-area-inset-top)) 16px;background:var(--bg);color:var(--fg);font:20px/1.5 system-ui,sans-serif;max-width:900px;margin-inline:auto}
-button,input{font:inherit;width:100%;box-sizing:border-box;padding:14px;margin:8px 0;border-radius:10px;border:2px solid var(--acc)}
-button{background:var(--acc);color:#fff}
-video{width:100%;background:#000;border-radius:10px;margin-top:8px}
-#mini{width:30%}
-#banner{display:none;background:#b3261e;color:#fff;font-size:2.2rem;font-weight:700;padding:20px;text-align:center}
-[hidden]{display:none}
+:root{--bg:#f3f7fb;--card:#fff;--fg:#14233b;--line:#c5d5e8;--acc:#1d5fa7;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1928;--card:#1a2940;--fg:#eef3fa;--line:#34496a;--acc:#3d86d4}}
+body{margin:0 auto;max-width:640px;padding:max(20px,env(safe-area-inset-top)) 20px 120px;background:var(--bg);color:var(--fg);font:19px/1.5 system-ui,sans-serif;text-align:center}
+button,input{font:inherit;box-sizing:border-box;width:100%;min-height:58px;margin:7px 0;padding:12px;border-radius:30px;border:2px solid var(--line);background:var(--card);color:var(--fg);text-align:center}
+#tab,#phone,#call{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+#end{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:600}
+#status{font-weight:600}
+video{width:100%;background:#000;border-radius:18px}
+#mini{width:38%;margin-top:10px}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;max-width:640px;margin:auto;padding:10px 16px max(12px,env(safe-area-inset-bottom));background:var(--bg)}
+#bar button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+#banner{display:none;background:#b3261e;color:#fff;font-size:2rem;font-weight:700;padding:20px;border-radius:18px}
+[hidden],#bar[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -32,6 +36,10 @@ video{width:100%;background:#000;border-radius:10px;margin-top:8px}
 <video id="remote" autoplay playsinline hidden></video>
 <video id="mini" autoplay playsinline muted hidden></video>
 
+<div id="bar" hidden>
+  <button id="mic" aria-pressed="false">Mikro ist an</button>
+  <button id="cam" aria-pressed="false">Kamera ist an</button>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -55,7 +63,7 @@ async function start(tablet){
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
   tabletId='t-'+[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
   $('setup').hidden=true;
-  if(!tablet){stream.getTracks().forEach(t=>t.enabled=true);$('mini').srcObject=stream;$('mini').hidden=false}
+  if(!tablet){stream.getTracks().forEach(t=>t.enabled=true);$('mini').srcObject=stream;$('mini').hidden=false;$('bar').hidden=false}
   if(tablet){try{await navigator.wakeLock.request('screen')}catch(e){}}
   connect();
 }
@@ -103,6 +111,13 @@ function hangup(){
   say(isTablet?'Bereit für Anrufe.':'Bereit.');
 }
 
+function toggle(id,tracks,name){
+  const t=tracks()[0];t.enabled=!t.enabled;
+  $(id).textContent=name+(t.enabled?' ist an':' ist aus');
+  $(id).setAttribute('aria-pressed',!t.enabled);
+}
+$('mic').onclick=()=>toggle('mic',()=>stream.getAudioTracks(),'Mikro');
+$('cam').onclick=()=>toggle('cam',()=>stream.getVideoTracks(),'Kamera');
 $('tab').onclick=()=>start(true);
 $('phone').onclick=()=>start(false);
 $('call').onclick=()=>{
