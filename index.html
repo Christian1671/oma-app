@@ -267,7 +267,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
 <div id="toast" role="status" hidden popover="manual"></div>
 
 <script>
-const VERSION='Version 6.3';
+const VERSION='Version 6.4';
 /* Umweg-Server (TURN): Angaben vom Anbieter. ACHTUNG: Das Repository ist öffentlich, hier eingetragene Zugangsdaten kann jeder lesen. */
 const TURN_SERVER='';   // Adresse mit Port, z. B. name.anbieter.com:3478 (ohne "turn:")
 const TURN_USER='';
@@ -317,7 +317,6 @@ async function derive(code){
   key=await crypto.subtle.importKey('raw',bits.slice(32),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 }
 const proof=async(who,n)=>hex(await crypto.subtle.sign('HMAC',key,enc(who+':'+n)));
-const nonce=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
 
 async function init(tablet,auto){
   const code=$('code').value.trim();
@@ -404,16 +403,7 @@ function connect(){
     if(!isTablet&&e.type==='peer-unavailable'){if(call)hangup();const c=conn;conn=null;c?.close();offline()}
   });
 }
-/* Hält der direkte Weg nicht, geht jeder dritte Versuch über den Umweg-Server. Der Weg, der hält, bleibt. */
-let fails=0,relay=false;
-function dial(){
-  if(isTablet||paused||conn||!peer||!peer.open)return;
-  const over=fails%3===2?!relay:relay;
-  peer.options.config={...peer.options.config,iceTransportPolicy:over?'relay':'all'};
-  note(over?'Rufe Tablet (Umweg)':'Rufe Tablet');
-  const c=peer.connect(tabletId,{reliable:true});if(!c)return;
-  c.over=over;use(c);
-}
+function dial(){if(!isTablet&&!paused&&!conn&&peer&&peer.open){note('Rufe Tablet');use(peer.connect(tabletId,{reliable:true}))}}
 /* Welcher Weg wird benutzt? Nur die Art, keine Adressen. */
 async function way(c){
   try{
@@ -426,57 +416,42 @@ async function way(c){
     if(out)note(out);
   }catch(e){}
 }
-/* Erst beweisen beide Seiten, dass sie den Geheimcode kennen. Vorher nimmt das Tablet nichts an. */
+/* Ablauf wie in Version 5.5: Leitung auf, das Handy schickt sofort alles. Dazu kommt nur der Beweis, dass es den Geheimcode kennt.
+   Er gilt für genau diese eine Leitung. Vorher nimmt das Tablet nichts an. Auf kurze Aussetzer wird bewusst nicht reagiert: erst nach 30 Sekunden Stille. */
 function use(c){
-  const mine=nonce();let chain=Promise.resolve();
-  if(isTablet){note('Handy meldet sich');setTimeout(()=>{if(!c.ok)c.close()},15000)}
-  else{
-    conn=c;seen=Date.now();
-    // Kommt keine Verbindung zustande oder reißt sie ab, schnell neu versuchen
-    setTimeout(()=>{if(!c.ok&&!c.busy)drop(c)},15000);
-    const hello=setInterval(()=>{if(c.ok||c.asked||conn!==c)clearInterval(hello);else if(c.open)c.send({t:'hallo'})},300);
-  }
-  c.on('iceStateChanged',x=>{
-    note('Verbindung: '+x);clearTimeout(c.lost);if(x==='connected')setTimeout(way,700,c);if(x==='disconnected')way(c);
-    if(!isTablet&&(x==='disconnected'||x==='failed'))c.lost=setTimeout(()=>drop(c),x==='failed'?500:8000);
-  });
+  let chain=Promise.resolve();
+  if(isTablet){note('Handy meldet sich');setTimeout(()=>{if(!c.ok)c.close()},30000)}else{conn=c;seen=Date.now()}
+  c.on('iceStateChanged',x=>{note('Verbindung: '+x);if(x==='connected')setTimeout(way,700,c);if(x==='disconnected')way(c)});
   c.on('error',e=>note('FEHLER Verbindung: '+e.type));
-  c.on('open',()=>{note('Leitung offen');if(isTablet)c.send({t:'frage',n:mine})});
+  c.on('open',async()=>{
+    note('Leitung offen');
+    if(!isTablet){seen=Date.now();c.send({t:'hallo',p:await proof('handy',peer.id+c.connectionId),s:state})}
+  });
   c.on('data',m=>{
     if(!m||typeof m!=='object')return;
     if(c===conn)seen=Date.now();
-    chain=chain.then(()=>c.ok?c===conn&&receive(m):check(c,m,mine)).catch(e=>note('Fehler: '+(e&&e.message||'Daten')));
+    chain=chain.then(()=>c.ok?c===conn&&receive(m):check(c,m)).catch(e=>note('Fehler: '+(e&&e.message||'Daten')));
   });
-  c.on('close',()=>{if(conn===c){conn=null;queue=[];inflight=null;offline()}});
+  c.on('close',()=>{note('Leitung zu');if(conn===c){conn=null;queue=[];inflight=null;offline()}});
 }
-function drop(c){
-  if(conn!==c)return;
-  conn=null;queue=[];inflight=null;c.close();fails++;offline();note('Abgerissen, neuer Versuch');
-  if(fails>1)$('sync').textContent='Die Verbindung hält nicht. Ich probiere andere Wege …';
-  setTimeout(dial,1000);
-}
-async function check(c,m,mine){
+async function check(c,m){
   if(isTablet){
-    if(m.t==='hallo'){
-      // Manche Browser melden die offene Leitung nicht, obwohl schon Daten ankommen
-      if(!c.open&&c.dataChannel?.readyState==='open')c.dataChannel.onopen?.();else if(c.open)c.send({t:'frage',n:mine});
-      return;
-    }
-    if(m.t!=='antwort')return;
-    if(m.p!==await proof('handy',mine)){note('Falscher Code, abgewiesen');return c.close()}
+    if(m.t!=='hallo')return;
+    if(m.p!==await proof('handy',c.peer+c.connectionId)){note('Falscher Code, abgewiesen');return c.close()}
+    // Manche Browser melden die offene Leitung nicht, obwohl schon Daten ankommen
+    if(!c.open&&c.dataChannel?.readyState==='open')c.dataChannel.onopen?.();
     if(call&&call.peer!==c.peer){c.send({t:'besetzt'});return setTimeout(()=>c.close(),1000)}
     c.ok=true;const old=conn;conn=c;seen=Date.now();if(old&&old!==c)old.close();
-    c.send({t:'ok',p:await proof('tablet',String(m.n))});
+    c.send({t:'ok',p:await proof('tablet',c.peer+c.connectionId)});
   }else{
-    if(m.t==='frage'){c.asked=true;return c.send({t:'antwort',p:await proof('handy',String(m.n)),n:mine})}
-    if(m.t==='besetzt'){c.busy=true;offline();$('online').textContent='Oma telefoniert gerade';return}
+    if(m.t==='besetzt'){offline();$('online').textContent='Oma telefoniert gerade';return}
     if(m.t!=='ok')return;
-    if(m.p!==await proof('tablet',mine))return c.close();
-    c.ok=true;online();setTimeout(()=>{if(conn===c){fails=0;relay=!!c.over}},20000);
+    if(m.p!==await proof('tablet',peer.id+c.connectionId))return c.close();
+    c.ok=true;online();
     if(call)callState();
   }
-  note('VERBUNDEN');queue=[];inflight=null;push();
-  if(isTablet)send({t:'log',l:logs.slice(-14)});
+  note('VERBUNDEN');queue=[];inflight=null;
+  if(isTablet){push();send({t:'log',l:logs.slice(-14)});await receive({t:'state',s:m.s})}
 }
 function send(m){if(conn&&conn.open&&conn.ok)conn.send(m)}
 function beat(){

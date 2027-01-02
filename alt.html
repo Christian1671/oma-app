@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Cache-Control" content="no-cache">
+<title>Oma-App</title>
+<style>
+:root{--bg:#eef4f2;--card:#fff;--fg:#132e2b;--soft:#526a66;--line:#c3d8d3;--acc:#0d6b61;--on:#fff;--red:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1c1b;--card:#172c2a;--fg:#eaf4f2;--soft:#9fbab5;--line:#31504c;--acc:#5cc2b2;--on:#06211e}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:max(18px,env(safe-area-inset-top)) 16px 40px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.15rem;margin:22px 0 8px}
+.soft{color:var(--soft);font-size:.9rem}
+button,input,select{font:inherit;min-height:52px;width:100%;margin:5px 0;padding:10px 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--fg)}
+.main,button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:650}
+.red{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;gap:8px}
+#call{min-height:68px;font-size:1.25rem}
+#tabs{position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2}
+#online{font-weight:650}
+#thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.th{position:relative;aspect-ratio:1}
+.th img{width:100%;height:100%;object-fit:cover;border-radius:12px;border:4px solid transparent}
+.th.sel img{border-color:var(--acc)}
+.th button{position:absolute;top:2px;right:2px;width:40px;min-height:40px;padding:0;margin:0}
+.ev{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
+.ev span{flex:1}.ev button{width:auto;font-size:.85rem}
+#board{position:fixed;inset:0;background:var(--bg);padding:4vh 5vw;overflow:hidden}
+#clock{font-size:13vw;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+#day{font-size:5.5vw;font-weight:700}#date{font-size:3.5vw}
+#list div{font-size:3.6vw;background:var(--card);border-radius:16px;padding:1.5vh 2vw;margin-top:1.5vh}
+#list div.past{opacity:.45}
+#list h3{font-size:2.8vw;margin:3vh 0 0}
+#photo{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#corner{position:fixed;left:2vw;bottom:2vh;background:#000a;color:#fff;font-size:3.5vw;padding:6px 18px;border-radius:14px}
+#tver{position:fixed;right:8px;bottom:4px;font-size:.9rem;color:#fff;background:#000c;padding:4px 8px;border-radius:8px;white-space:pre-line;text-align:right}
+#stage{position:fixed;inset:0;background:#000;color:#fff;z-index:9}
+#remote{width:100%;height:100%;object-fit:contain}
+#mini{position:absolute;right:10px;top:max(10px,env(safe-area-inset-top));width:28%;border-radius:12px}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 10px max(10px,env(safe-area-inset-bottom))}
+#bar button{font-size:.95rem}
+#info{position:absolute;left:10px;top:max(10px,env(safe-area-inset-top));background:#000a;padding:4px 10px;border-radius:10px;font-size:.8rem;max-width:65%}
+#banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:var(--red);padding:2px 14px;border-radius:20px;font-size:1rem;white-space:nowrap}
+dialog{width:min(94vw,520px);max-height:88vh;border:0;border-radius:18px;background:var(--bg);color:var(--fg);padding:14px}
+dialog::backdrop{background:#000a}
+#pthumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+#month{flex:1;text-align:center;margin:12px 0}#prev,#next{width:60px}
+#pgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+#pgrid button{padding:0;margin:0;min-height:54px;border-radius:10px;font-size:1rem;line-height:1.2}
+#pgrid button.today{border-color:var(--acc);border-width:4px}
+#pgrid .off{opacity:.45}#pgrid small{display:block;color:var(--acc);font-weight:700;min-height:1.2em}
+#wall{position:fixed;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5vw;padding:1vh 1vw 2vh;background:var(--bg)}
+#wall .head{grid-column:1/-1;font-size:3.2vw;font-weight:750;text-align:center}
+#wall .wd{font-size:1.7vw;font-weight:700;text-align:center}
+.cell{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:.4vw;overflow:hidden;font-size:1.55vw;line-height:1.2;overflow-wrap:anywhere}
+.cell b{font-size:2.1vw}.cell.past{opacity:.4}.cell.today{border:.6vw solid var(--acc)}
+.cell div{margin-top:.5vh;border-top:1px solid var(--line)}
+.sub{margin:0 0 14px 14px;padding-left:12px;border-left:4px solid var(--acc);font-size:.92rem}
+.sub label{display:block}#sum{font-weight:650;margin:6px 0}
+#colors{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#colors button.on{outline:4px solid var(--fg);outline-offset:-7px;font-weight:800}
+.c-r{background:#c62828!important;color:#fff!important}.c-y{background:#ffd83d!important;color:#1c1c1c!important}
+.c-p{background:#ff9ccb!important;color:#1c1c1c!important}.c-g{background:#7fd68c!important;color:#102414!important}.c-b{background:#1d5fc4!important;color:#fff!important}
+.ev span{padding:6px 8px;border-radius:8px}
+.cell{display:flex;flex-direction:column;min-height:0}
+.items{flex:1;min-height:0;overflow:hidden}
+#wall .items div{margin-top:.4vh;padding:.3vw;border-radius:6px;border:0;background:var(--bg);font-weight:700;line-height:1.15;overflow-wrap:normal}
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>Oma-App</h1>
+  <p class="soft ver"></p>
+  <p>Gib auf beiden Geräten denselben Geheimcode ein.</p>
+  <input id="code" autocomplete="off" autocapitalize="off" placeholder="Geheimcode">
+  <button id="asTab" class="main">Tablet starten</button>
+  <button id="asPhone">Dieses Gerät ist mein Handy</button>
+  <p id="err" role="alert"></p>
+</main>
+
+<main id="phone" hidden>
+  <h1>Oma-App</h1>
+  <div id="online" role="status">Suche das Tablet …</div>
+  <div id="sync" class="soft"></div>
+  <div id="diag" class="soft" style="white-space:pre-line"></div>
+  <button id="call" class="main">Videoanruf starten</button>
+  <div id="tabs" class="row">
+    <button data-tab="show" aria-pressed="true">Anzeige</button>
+    <button data-tab="pics">Fotos</button>
+    <button data-tab="cals">Kalender</button>
+  </div>
+  <section id="show">
+    <h2>Das zeigt das Tablet</h2>
+    <button data-view="cal">Kalender und Uhr</button>
+    <button data-view="grid">Wochenkalender</button>
+    <div class="sub" data-for="grid" hidden><label>Wie viele Wochen?<select id="weeks"><option value="2">2 Wochen</option><option value="3">3 Wochen</option><option value="4">4 Wochen</option></select></label></div>
+    <button data-view="one">Ein festes Foto</button>
+    <button data-view="show">Diashow</button>
+    <div class="sub" data-for="show" hidden><label>Jedes Foto zeigen für<select id="sec"><option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option></select></label></div>
+    <button data-view="mix">Fotos und Kalender im Wechsel</button>
+    <div class="sub" data-for="mix" hidden>
+      <label>Kalender kommt nach<select id="every"><option value="1">jedem Foto</option><option value="3">3 Fotos</option><option value="5">5 Fotos</option><option value="10">10 Fotos</option></select></label>
+      <label>Kalender bleibt für<select id="calsec"><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="120">2 Minuten</option><option value="300">5 Minuten</option><option value="900">15 Minuten</option></select></label>
+      <label>Welcher Kalender?<select id="mixcal"><option value="grid">Wochenkalender</option><option value="cal">Kalender und Uhr</option></select></label>
+      <p id="sum"></p>
+    </div>
+    <button id="change">Gerät wechseln</button>
+    <p class="soft ver"></p>
+  </section>
+  <section id="pics" hidden>
+    <h2>Fotos</h2>
+    <label class="soft">Neue Fotos auswählen<input id="files" type="file" accept="image/*" multiple></label>
+    <p class="soft">Tippe auf ein Foto, um genau dieses am Tablet zu zeigen.</p>
+    <div id="thumbs"></div>
+  </section>
+  <section id="cals" hidden>
+    <div class="row"><button id="prev" aria-label="Voriger Monat">‹</button><h2 id="month"></h2><button id="next" aria-label="Nächster Monat">›</button></div>
+    <p class="soft">Tippe auf einen Tag, um Termine einzutragen oder zu ändern.</p>
+    <div id="pgrid"></div>
+  </section>
+</main>
+
+<dialog id="pick">
+  <h2 id="ptitle"></h2><div id="pthumbs"></div>
+  <button id="pok" class="main">Auf dem Tablet zeigen</button><button class="close">Abbrechen</button>
+</dialog>
+<dialog id="daybox">
+  <h2 id="dtitle"></h2><div id="events"></div>
+  <h2 id="ftitle">Neuer Termin</h2>
+  <input id="title" placeholder="Was? z. B. Pflegedienst kommt" maxlength="60">
+  <div class="row"><input id="edate" type="date" aria-label="Datum"><input id="etime" type="time" aria-label="Uhrzeit"></div>
+  <select id="rep"><option value="0">Einmalig</option><option value="1">Jeden Tag</option><option value="7">Jede Woche</option></select>
+  <div id="colors"><button data-c="">Normal</button><button data-c="r" class="c-r">Rot</button><button data-c="y" class="c-y">Gelb</button><button data-c="p" class="c-p">Rosa</button><button data-c="g" class="c-g">Grün</button><button data-c="b" class="c-b">Blau</button></div>
+  <button id="save" class="main">Termin speichern</button><button class="close">Fertig</button>
+</dialog>
+
+<div id="tablet" hidden>
+  <div id="board"><div id="clock"></div><div id="day"></div><div id="date"></div><div id="list"></div></div>
+  <div id="wall" hidden></div>
+  <img id="photo" alt="" hidden>
+  <div id="corner" hidden></div>
+  <div id="tver"></div>
+</div>
+
+<div id="stage" hidden>
+  <video id="remote" autoplay playsinline></video>
+  <video id="mini" autoplay playsinline muted></video>
+  <div id="info"></div>
+  <div id="banner">Du bist zu sehen und zu hören</div>
+  <div id="bar">
+    <button id="mic">Mikro ist an</button>
+    <button id="cam">Kamera ist an</button>
+    <button id="end" class="red">Auflegen</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const VERSION='Version 5.5 Test';
+/* Umweg-Server (TURN): hier die drei Angaben vom Anbieter zwischen die ' ' eintragen */
+const TURN_SERVER='';   // Adresse mit Port, z. B. name.anbieter.com:3478 (ohne "turn:")
+const TURN_USER='';
+const TURN_PASSWORT='';
+const $=id=>document.getElementById(id);
+const all=s=>document.querySelectorAll(s);
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+let isTablet,peer,conn,call,stream,audio,tabletId,seen=0,editId,since=Date.now(),color='',opened='',lastBytes=0,missing=0,micOn=true,wallKey='',shown=new Date(),mode,chosen,camOn=true,stats;
+let state={ts:0,events:[],view:'cal',one:'',skip:[],weeks:3,every:5,calsec:120,mixcal:'grid',sec:30,ids:[]},pics={};
+all('.ver').forEach(e=>e.textContent=VERSION);
+$('tver').textContent=VERSION;
+$('code').value=store('code')||'';
+
+/* Speicher für Fotos und Kalender */
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('fenster',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=no});
+async function db(mode,fn){const d=await dbp;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),r=fn(t.objectStore('kv'));t.oncomplete=()=>ok(r.result);t.onerror=no})}
+const put=(k,v)=>db('readwrite',s=>s.put(v,k));
+const del=k=>db('readwrite',s=>s.delete(k));
+const get=k=>db('readonly',s=>s.get(k));
+async function load(){
+  state=Object.assign(state,await get('state')||{});
+  for(const id of state.ids){const d=await get('p:'+id);if(d)pics[id]=d}
+}
+
+async function init(tablet){
+  const code=$('code').value.trim();
+  if(code.length<5){$('err').textContent='Der Code braucht mindestens 5 Zeichen.';return}
+  isTablet=tablet;store('code',code);
+  if(tablet){
+    audio=new (window.AudioContext||window.webkitAudioContext)();
+    if(!await media())return;
+  }else{
+    // Wie in der funktionierenden Testanruf-Version: Kamera und Mikro vor dem Verbinden öffnen und offen lassen
+    await media();
+  }
+  store('role',tablet?'tab':'phone');
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  tabletId='t-'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
+  await load();
+  $('setup').hidden=true;
+  $(tablet?'tablet':'phone').hidden=false;
+  if(tablet){wake();draw();setInterval(draw,1000)}else render();
+  connect();
+  setInterval(beat,5000);
+}
+
+async function media(){
+  if(stream&&stream.getTracks().every(t=>t.readyState==='live'))return true;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:isTablet?640:960},height:{ideal:isTablet?360:540},frameRate:{ideal:isTablet?20:30}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    return true;
+  }catch(e){
+    const t='Bitte Kamera und Mikrofon in den Einstellungen erlauben.';
+    $('err').textContent=t;if(!isTablet)alert(t);return false;
+  }
+}
+async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+document.onvisibilitychange=()=>{if(isTablet&&!document.hidden)wake()};
+
+/* Verbindung */
+const logs=[];
+function note(t){
+  logs.push(new Date().toLocaleTimeString('de-DE')+' '+t);if(logs.length>6)logs.shift();
+  $(isTablet?'tver':'diag').textContent=VERSION+' · Kennung '+tabletId.slice(2,6)+'\n'+logs.join('\n');
+}
+function connect(){
+  const opts=TURN_SERVER?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:['turn:'+TURN_SERVER,'turn:'+TURN_SERVER+'?transport=tcp'],username:TURN_USER,credential:TURN_PASSWORT}]}}:{};
+  note(TURN_SERVER?'Umweg-Server ist eingetragen':'Kein eigener Umweg-Server eingetragen');
+  peer=isTablet?new Peer(tabletId,opts):new Peer(opts);
+  note('Melde mich beim Server an');
+  peer.on('open',()=>{note('Beim Server angemeldet');dial()});
+  peer.on('connection',use);
+  peer.on('call',incoming);
+  peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},3000));
+  peer.on('error',e=>{
+    note(e.type==='unavailable-id'?'FEHLER: Ein anderes Gerät oder Fenster ist schon als Tablet angemeldet':'FEHLER: '+e.type);
+    if(e.type==='peer-unavailable'){if(call)hangup();conn=null;offline()}
+    if(peer.destroyed)setTimeout(connect,5000);
+  });
+}
+function dial(){
+  if(!isTablet&&!conn&&peer&&peer.open)use(peer.connect(tabletId,{reliable:true}));
+}
+function use(c){
+  if(conn&&conn!==c)conn.close();
+  conn=c;seen=Date.now();
+  note(isTablet?'Anfrage vom Handy angekommen':'Rufe das Tablet');
+  let relay=false;
+  c.peerConnection?.addEventListener('icecandidate',e=>{if(!relay&&e.candidate?.type==='relay'){relay=true;note('Umweg-Server antwortet')}});
+  c.on('iceStateChanged',x=>note('Direktverbindung: '+x));
+  c.on('error',e=>note('FEHLER Verbindung: '+e.type));
+  c.on('open',()=>{note('VERBUNDEN');seen=Date.now();if(!isTablet){online();push()}});
+  c.on('data',m=>{seen=Date.now();receive(m).catch(()=>{})});
+  c.on('close',()=>{if(conn===c){conn=null;offline()}});
+}
+function send(m){if(conn&&conn.open)conn.send(m)}
+function beat(){
+  if(conn&&Date.now()-seen>30000){if(call)hangup();conn.close();conn=null;offline()}
+  if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();
+  send({t:'ping',call:!!call});dial();
+}
+function online(){$('online').textContent='🟢 Tablet ist online'}
+function offline(){if(!isTablet){$('online').textContent='🔴 Tablet ist nicht erreichbar';$('sync').textContent='Änderungen werden übertragen, sobald es wieder da ist.'}}
+
+async function receive(m){
+  if(isTablet){
+    if(call&&(m.t==='bye'||(m.t==='ping'&&m.call===false)))hangup();
+    if(m.t==='state'){
+      for(const id of state.ids)if(!m.s.ids.includes(id)){delete pics[id];await del('p:'+id)}
+      state=m.s;await put('state',state);since=Date.now();draw();
+      send({t:'need',ids:state.ids.filter(id=>!pics[id])});
+    }
+    if(m.t==='photo'&&String(m.data).startsWith('data:image/')){
+      pics[m.id]=m.data;await put('p:'+m.id,m.data);draw();send({t:'got'});
+    }
+  }else{
+    if(m.t==='need'){
+      missing=m.ids.filter(id=>pics[id]).length;progress();
+      for(const id of m.ids)if(pics[id])send({t:'photo',id,data:pics[id]});
+    }
+    if(m.t==='got'){missing--;progress()}
+  }
+}
+function progress(){$('sync').textContent=missing>0?'Übertrage noch '+missing+' Foto(s) …':'Alles ist auf dem Tablet.'}
+function push(){if(state.ts)send({t:'state',s:state})}
+async function changed(){state.ts=Date.now();await put('state',state);render();push()}
+
+/* Tablet-Anzeige */
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function on(e,day){
+  if(!e.rep)return e.date===day;
+  const diff=Math.round((Date.parse(day)-Date.parse(e.date))/864e5);
+  return diff>=0&&diff%e.rep===0;
+}
+function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+function draw(){
+  if(call)return;
+  const now=new Date(),time=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  const weekday=now.toLocaleDateString('de-DE',{weekday:'long'}),h=now.getHours();
+  const part=h<5?'Nacht':h<11?'Morgen':h<14?'Mittag':h<18?'Nachmittag':h<22?'Abend':'Nacht';
+  let view=state.view,id='';
+  const ids=state.ids.filter(i=>pics[i]&&(view==='one'||!state.skip.includes(i)));
+  const t=(Date.now()-since)/1000;
+  if(view==='one')id=pics[state.one]?state.one:ids[0];
+  if(view==='show'&&ids.length)id=ids[Math.floor(t/state.sec)%ids.length];
+  if(view==='mix'){
+    const photos=state.every*state.sec,total=photos+state.calsec,pos=t%total;
+    if(pos<photos&&ids.length)id=ids[(Math.floor(t/total)*state.every+Math.floor(pos/state.sec))%ids.length];
+    else view=state.mixcal;
+  }
+  $('photo').hidden=$('corner').hidden=!id;
+  $('wall').hidden=!!id||view!=='grid';
+  $('board').hidden=!!id||view==='grid';
+  if(id){if($('photo').src!==pics[id])$('photo').src=pics[id];$('corner').textContent=weekday+', '+time+' Uhr';return}
+  if(view==='grid')return wall(now,weekday,time);
+  $('clock').textContent=time;
+  $('day').textContent=weekday+part.toLowerCase();
+  $('date').textContent=now.toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'});
+  const rows=[];
+  [['Heute',0],['Morgen',1]].forEach(([name,add])=>{
+    const d=new Date(now);d.setDate(d.getDate()+add);
+    const list=state.events.filter(e=>on(e,iso(d))).sort((a,b)=>a.time.localeCompare(b.time)).slice(0,add?2:4);
+    rows.push(el('h3',list.length?name:name+': keine Termine'));
+    list.forEach(e=>rows.push(el('div',(e.time?e.time+' Uhr  ':'')+e.title,(e.color?'c-'+e.color:'')+(!add&&e.time&&e.time<time?' past':''))));
+  });
+  $('list').replaceChildren(...rows);
+}
+
+const dayEvents=day=>state.events.filter(e=>on(e,day)).sort((a,b)=>a.time.localeCompare(b.time));
+const monday=d=>{const m=new Date(d);m.setHours(12,0,0,0);m.setDate(m.getDate()-(m.getDay()+6)%7);return m};
+function wall(now,weekday,time){
+  const key=time+iso(now)+state.ts+state.weeks+innerWidth+'x'+innerHeight;if(key===wallKey)return;wallKey=key;
+  const n=state.weeks,boxes=[],today=iso(now),d=monday(now);
+  const items=[el('div',weekday+', '+now.toLocaleDateString('de-DE',{day:'numeric',month:'long'})+', '+time+' Uhr','head')];
+  ['Mo','Di','Mi','Do','Fr','Sa','So'].forEach(w=>items.push(el('div',w,'wd')));
+  for(let i=0;i<n*7;i++,d.setDate(d.getDate()+1)){
+    const day=iso(d),c=el('div','','cell'+(day===today?' today':day<today?' past':''));
+    c.append(el('b',i===0||d.getDate()===1?d.getDate()+'. '+d.toLocaleDateString('de-DE',{month:'short'}):d.getDate()+'.'));
+    const list=dayEvents(day),box=el('div','','items');
+    list.forEach(e=>box.append(el('div',(e.time?e.time+' ':'')+e.title,e.color?'c-'+e.color:'')));
+    c.append(box);if(list.length)boxes.push(box);
+    items.push(c);
+  }
+  $('wall').style.gridTemplateRows='auto auto repeat('+n+',minmax(0,1fr))';
+  $('wall').replaceChildren(...items);
+  boxes.forEach(fit);
+}
+
+/* Schrift so groß wie möglich, ohne dass etwas abgeschnitten wird */
+function fit(box){
+  const tooBig=()=>box.scrollHeight>box.clientHeight+1||box.scrollWidth>box.clientWidth+1;
+  let size=3.4;const set=()=>box.style.fontSize=size+'vw';set();
+  while(tooBig()&&size>1.3){size-=.15;set()}
+  if(!tooBig())return;
+  [...box.children].forEach(c=>c.style.overflowWrap='anywhere');
+  let hidden=0;const more=el('div','');
+  while(tooBig()&&box.children.length>(hidden?2:1)){
+    (hidden?more.previousSibling:box.lastChild).remove();hidden++;
+    more.textContent='+'+hidden+' weitere';box.append(more);
+  }
+}
+
+/* Handy-Oberfläche */
+function render(){
+  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===state.view));
+  all('.sub').forEach(d=>d.hidden=d.dataset.for!==opened);
+  $('sec').value=state.sec;$('weeks').value=state.weeks;$('every').value=state.every;$('calsec').value=state.calsec;$('mixcal').value=state.mixcal;
+  const dur=x=>x<60?x+' Sekunden':x===60?'1 Minute':x/60+' Minuten';
+  $('sum').textContent='So läuft es: '+(state.every===1?'1 Foto':state.every+' Fotos')+' für je '+dur(state.sec)+', dann der Kalender für '+dur(state.calsec)+', dann von vorn.';
+  $('thumbs').replaceChildren(...state.ids.filter(id=>pics[id]).map(id=>{
+    const box=el('div','','th'+(state.one===id?' sel':'')),img=new Image(),x=el('button','✕');
+    img.src=pics[id];img.alt='Foto am Tablet zeigen';
+    img.onclick=()=>openPick('one',id);
+    x.setAttribute('aria-label','Foto löschen');
+    x.onclick=async()=>{if(!confirm('Foto löschen?'))return;state.ids=state.ids.filter(i=>i!==id);delete pics[id];await del('p:'+id);changed()};
+    box.append(img,x);return box;
+  }));
+  month();day();
+}
+function month(){
+  const m=shown.getMonth(),y=shown.getFullYear(),d=monday(new Date(y,m,1)),last=new Date(y,m+1,0,12);
+  $('month').textContent=shown.toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+  const items=['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>el('b',w));
+  while(d<=last||d.getDay()!==1){
+    const k=iso(d),n=dayEvents(k).length,b=el('button',d.getDate(),(d.getMonth()!==m?'off ':'')+(k===iso(new Date())?'today':''));
+    b.append(el('small',n>3?'● '+n:'●'.repeat(n)));
+    b.onclick=()=>{chosen=k;reset();day();$('daybox').showModal()};
+    items.push(b);d.setDate(d.getDate()+1);
+  }
+  $('pgrid').replaceChildren(...items);
+}
+function pickColor(c){color=c;all('[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c===c))}
+function reset(){editId=null;$('title').value='';$('etime').value='';$('rep').value='0';pickColor('');$('edate').value=chosen;$('ftitle').textContent='Neuer Termin'}
+function day(){
+  if(!chosen)return;
+  $('dtitle').textContent=new Date(chosen+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  $('events').replaceChildren(...dayEvents(chosen).map(e=>{
+    const row=el('div','','ev'),ed=el('button','Ändern'),x=el('button','Löschen');
+    ed.onclick=()=>{editId=e.id;$('title').value=e.title;$('edate').value=e.date;$('etime').value=e.time;$('rep').value=e.rep;pickColor(e.color||'');$('ftitle').textContent='Termin ändern'};
+    x.onclick=()=>{if(!confirm(e.rep?'Alle Wiederholungen löschen?':'Termin löschen?'))return;state.events=state.events.filter(i=>i.id!==e.id);reset();changed()};
+    row.append(el('span',(e.time?e.time+' ':'')+e.title+(e.rep?' (wiederholt)':''),e.color?'c-'+e.color:''),ed,x);return row;
+  }));
+}
+function openPick(m,id){
+  mode=m;const ids=state.ids.filter(i=>pics[i]);
+  let sel=new Set(m!=='one'?ids.filter(i=>!state.skip.includes(i)):[id||state.one].filter(i=>pics[i]));
+  const paint=()=>{
+    $('ptitle').textContent=!ids.length?'Lade zuerst unter „Fotos“ Bilder hoch.':m==='one'?'Welches Foto?':'Fotos auswählen: '+sel.size+' ausgewählt';
+    $('pok').disabled=!sel.size;
+    $('pthumbs').replaceChildren(...ids.map(i=>{
+      const box=el('div','','th'+(sel.has(i)?' sel':'')),img=new Image();img.src=pics[i];img.alt='Foto';
+      if(sel.has(i))box.append(el('button','✓','main'));
+      box.prepend(img);
+      box.onclick=()=>{if(m==='one')sel=new Set([i]);else sel.has(i)?sel.delete(i):sel.add(i);paint()};
+      return box;
+    }));
+  };
+  $('pok').onclick=()=>{
+    if(mode==='one')state.one=[...sel][0];else state.skip=ids.filter(i=>!sel.has(i));
+    state.view=mode;$('pick').close();changed();
+  };
+  paint();$('pick').showModal();
+}
+async function shrink(file){
+  const b=await createImageBitmap(file),f=Math.min(1,1600/Math.max(b.width,b.height));
+  const c=document.createElement('canvas');c.width=b.width*f;c.height=b.height*f;
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.85);
+}
+$('files').onchange=async e=>{
+  for(const file of e.target.files){
+    try{
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),data=await shrink(file);
+      await put('p:'+id,data);pics[id]=data;state.ids.push(id);
+    }catch(x){alert('Dieses Foto ging nicht: '+file.name)}
+  }
+  e.target.value='';changed();
+};
+$('save').onclick=()=>{
+  const title=$('title').value.trim(),date=$('edate').value;
+  if(!title||!date)return alert('Bitte Text und Datum eintragen.');
+  state.events=state.events.filter(e=>e.id!==editId);
+  state.events.push({id:editId||Date.now().toString(36),title,date,time:$('etime').value,rep:+$('rep').value,color});
+  reset();changed();
+};
+all('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;opened=v;render();if(v==='one'||v==='show'||v==='mix')return openPick(v);state.view=v;changed()});
+all('[data-c]').forEach(b=>b.onclick=()=>pickColor(b.dataset.c));
+for(const k of ['every','calsec'])$(k).onchange=()=>{state[k]=+$(k).value;changed()};
+$('mixcal').onchange=()=>{state.mixcal=$('mixcal').value;changed()};
+$('weeks').onchange=()=>{state.weeks=+$('weeks').value;changed()};
+$('prev').onclick=()=>{shown=new Date(shown.getFullYear(),shown.getMonth()-1,1);month()};
+$('next').onclick=()=>{shown=new Date(shown.getFullYear(),shown.getMonth()+1,1);month()};
+all('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('sec').onchange=()=>{state.sec=+$('sec').value;changed()};
+all('[data-tab]').forEach(b=>b.onclick=()=>all('[data-tab]').forEach(o=>{o.setAttribute('aria-pressed',o===b);$(o.dataset.tab).hidden=o!==b}));
+
+/* Videoanruf */
+function stage(){
+  $('stage').hidden=false;
+  $('bar').hidden=$('mini').hidden=$('info').hidden=isTablet;
+  $('banner').hidden=!isTablet;
+}
+function incoming(c){
+  if(!isTablet)return c.close();
+  if(call)hangup();
+  call=c;stage();
+  c.on('close',()=>{if(call===c)hangup()});
+  audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain();
+  g.gain.value=.3;o.frequency.value=660;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+1);
+  setTimeout(async()=>{if(call!==c)return;
+    if(await media()){c.answer(stream);wire(c)}else hangup();},3000);
+}
+function wire(c){
+  const pc=c.peerConnection;
+  if(pc)pc.addEventListener('connectionstatechange',()=>{
+    if(call!==c)return;
+    if(pc.connectionState==='failed')hangup();
+    if(pc.connectionState==='disconnected')setTimeout(()=>{if(call===c&&pc.connectionState!=='connected')hangup()},8000);
+  });
+  c.on('stream',s=>{
+    const v=$('remote');if(v.srcObject!==s)v.srcObject=s;
+    v.onclick=()=>v.play();
+    v.play().catch(()=>{$('info').hidden=false;$('info').textContent='Zum Hören einmal tippen'});
+    boost(c);
+  });
+}
+function boost(c){
+  c.peerConnection.getSenders().forEach(x=>{
+    if(!x.track||x.track.kind!=='video')return;
+    const p=x.getParameters();
+    if(!p.encodings||!p.encodings.length)return;
+    p.encodings[0].maxBitrate=isTablet?600000:1500000;
+    x.setParameters(p).catch(()=>{});
+  });
+}
+async function quality(){
+  if(!call||!call.peerConnection)return;
+  const r=await call.peerConnection.getStats();
+  let out='',way='';
+  r.forEach(s=>{
+    if(s.type==='outbound-rtp'&&s.kind==='video'&&s.frameWidth){
+      const kbit=lastBytes?Math.max(0,Math.round((s.bytesSent-lastBytes)*8/2000)):0;lastBytes=s.bytesSent;
+      const why={cpu:'Handy überlastet',bandwidth:'Internet bremst'}[s.qualityLimitationReason];
+      const codec=r.get(s.codecId);
+      out=s.frameWidth+'×'+s.frameHeight+', '+Math.round(s.framesPerSecond||0)+' Bilder/s, '+kbit+' kbit/s'+(codec?', '+codec.mimeType.split('/')[1]:'')+(why?', '+why:'');
+    }
+    if(s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'){
+      const l=r.get(s.localCandidateId),m=r.get(s.remoteCandidateId);
+      way=[l,m].some(x=>x&&x.candidateType==='relay')?'über Umweg-Server':'direkt verbunden';
+    }
+  });
+  $('info').textContent=out+(way?', '+way:'');
+}
+function tracks(){
+  if(!stream)return;
+  stream.getAudioTracks().forEach(t=>t.enabled=micOn);
+  stream.getVideoTracks().forEach(t=>t.enabled=camOn);
+  $('mic').textContent=micOn?'Mikro ist an':'Mikro ist aus';
+  $('cam').textContent=camOn?'Kamera ist an':'Kamera ist aus';
+  $('mic').setAttribute('aria-pressed',!micOn);$('cam').setAttribute('aria-pressed',!camOn);
+}
+function hangup(){
+  const c=call;call=null;
+  clearInterval(stats);
+  $('stage').hidden=true;$('remote').srcObject=null;$('info').textContent='';
+  if(!isTablet)send({t:'bye'});
+  try{if(c)c.close()}catch(e){}
+}
+$('call').onclick=async()=>{
+  if(!peer||!peer.open||!conn||!conn.open)return alert('Das Tablet ist gerade nicht erreichbar.');
+  if(!await media())return;
+  micOn=camOn=true;lastBytes=0;tracks();
+  $('mini').srcObject=stream;stage();$('info').textContent='Rufe an …';
+  const c=call=peer.call(tabletId,stream);
+  wire(c);c.on('close',()=>{if(call===c)hangup()});
+  stats=setInterval(quality,2000);
+};
+$('mic').onclick=()=>{micOn=!micOn;tracks()};
+$('cam').onclick=()=>{camOn=!camOn;tracks()};
+$('end').onclick=hangup;
+
+/* Start */
+$('asTab').onclick=()=>init(true);
+$('asPhone').onclick=()=>init(false);
+$('change').onclick=()=>{store('role','');location.reload()};
+if(store('role')==='phone'&&$('code').value)init(false);
+</script>
+</body>
+</html>
