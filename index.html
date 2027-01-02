@@ -37,7 +37,6 @@ label.f{display:block;font-size:.95rem}label.f>*{margin-top:4px}
 main{max-width:560px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 16px 40px}
 #setup{display:grid;gap:12px}
 #setup .big{min-height:76px;font-size:1.15rem}
-.check{display:flex;gap:10px;align-items:center;min-height:44px}.check input{width:24px;min-height:24px;flex:none}
 #err{color:var(--red);font-weight:650}#err:empty{display:none}
 
 /* Handy */
@@ -106,6 +105,8 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
 #corner{position:absolute;left:2vw;bottom:2vh;background:#000a;color:#fff;font-size:4vw;font-weight:650;padding:.2em .6em;border-radius:.4em}
 #tver{right:8px;bottom:8px;font-size:1rem;color:#fff;background:#000d;padding:8px 12px;border-radius:8px;white-space:pre-line;text-align:right;z-index:12}
 
+#home{left:50%;bottom:12vh;transform:translateX(-50%);width:auto;min-height:80px;padding:0 36px;font-size:1.5rem;border-radius:24px;box-shadow:0 6px 30px #0009;z-index:12}
+
 /* Videoanruf */
 #stage{position:fixed;inset:0;background:#000;color:#fff;z-index:9;overflow:hidden}
 #remote,#pic{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 35%}
@@ -143,10 +144,10 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
 <main id="setup">
   <h1>Oma-App</h1>
   <p>Gib auf beiden Geräten denselben Geheimcode ein. Nur wer ihn kennt, kann das Tablet anrufen.</p>
-  <label class="f">Geheimcode<input id="code" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-  <label class="check"><input id="showcode" type="checkbox">Code anzeigen</label>
+  <label class="f">Geheimcode<input id="code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
   <p class="soft">Tipp: Drei zufällige Wörter sind sicher und leicht zu merken. Groß und klein zählt.</p>
   <p id="err" role="alert"></p>
+  <p id="auto" class="card" hidden></p>
   <button id="asPhone" class="main big">📱 Das ist mein Handy</button>
   <button id="asTab" class="big">🖼️ Das ist das Tablet von Oma</button>
   <p class="soft ver"></p>
@@ -242,6 +243,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
   <div id="wall" hidden></div>
   <div id="frame" hidden><canvas id="pblur" class="blur" width="48" height="30"></canvas><img id="photo" alt=""><div id="corner"></div></div>
   <div id="tver" hidden></div>
+  <button id="home" class="main" hidden>⚙️ Zur Startseite</button>
 </div>
 
 <div id="stage" hidden>
@@ -265,7 +267,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
 <div id="toast" role="status" hidden popover="manual"></div>
 
 <script>
-const VERSION='Version 6.0';
+const VERSION='Version 6.1';
 /* Umweg-Server (TURN): Angaben vom Anbieter. ACHTUNG: Das Repository ist öffentlich, hier eingetragene Zugangsdaten kann jeder lesen. */
 const TURN_SERVER='';   // Adresse mit Port, z. B. name.anbieter.com:3478 (ohne "turn:")
 const TURN_USER='';
@@ -355,12 +357,12 @@ async function media(){
 }
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.onvisibilitychange=()=>{if((isTablet||call)&&!document.hidden)wake()};
-/* Einmal antippen: Vollbild, Ton und für 20 Sekunden die technischen Infos */
+/* Einmal antippen: Vollbild, Ton und für 20 Sekunden die technischen Infos und der Weg zur Startseite */
 let verTimer;
 addEventListener('click',()=>{
   if(!isTablet||$('tablet').hidden)return;
   full();audio.resume();if(call){$('remote').muted=false;$('remote').play().catch(()=>{})}
-  $('tver').hidden=false;clearTimeout(verTimer);verTimer=setTimeout(()=>$('tver').hidden=true,20000);
+  $('tver').hidden=false;$('home').hidden=!!call;clearTimeout(verTimer);verTimer=setTimeout(()=>$('tver').hidden=$('home').hidden=true,20000);
 });
 
 /* Verbindung */
@@ -724,7 +726,7 @@ function incoming(c){
   // Nur das Handy, das den Geheimcode bewiesen hat, darf anrufen
   if(!isTablet||!conn||!conn.ok||c.peer!==conn.peer)return c.close();
   if(call)hangup(true);
-  call=c;callAt=Date.now();live='';peerCam=omaVideo=true;layout();$('stage').hidden=false;
+  call=c;callAt=Date.now();live='';$('home').hidden=true;peerCam=omaVideo=true;layout();$('stage').hidden=false;
   c.on('close',()=>{if(call===c)hangup(true)});
   audio.resume();
   [0,.35,1.2,1.55].forEach((t,i)=>{
@@ -843,12 +845,19 @@ $('oma').onclick=()=>{omaVideo=!omaVideo;store('omavideo',omaVideo?'an':'aus');t
 $('end').onclick=()=>hangup();
 
 /* Start */
-$('showcode').onchange=e=>$('code').type=e.target.checked?'text':'password';
 $('asTab').onclick=()=>init(true);
 $('asPhone').onclick=()=>init(false);
 $('change').onclick=()=>{if(confirm('Dieses Gerät abmelden? Fotos und Termine bleiben gespeichert.')){store('role','');location.reload()}};
 if($('code').value&&store('role')==='phone')init(false);
-if($('code').value&&store('role')==='tab')init(true,true);
+$('home').onclick=e=>{e.stopPropagation();store('role','');location.reload()};
+/* Tablet nach dem Neuladen: erst die Startseite. Tippt niemand, startet die Anzeige nach 10 Sekunden von selbst (z. B. nach einem Stromausfall). */
+if($('code').value&&store('role')==='tab'){
+  let n=10;
+  const show=()=>$('auto').textContent='Die Tablet-Anzeige startet in '+n+' Sekunden von selbst. Zum Anhalten irgendwo tippen.';
+  const timer=setInterval(()=>{if(--n)return show();stop();init(true,true)},1000);
+  const stop=()=>{clearInterval(timer);$('auto').hidden=true;removeEventListener('pointerdown',stop);removeEventListener('keydown',stop)};
+  show();$('auto').hidden=false;addEventListener('pointerdown',stop);addEventListener('keydown',stop);
+}
 </script>
 </body>
 </html>
