@@ -267,7 +267,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:4px 0 12px}
 <div id="toast" role="status" hidden popover="manual"></div>
 
 <script>
-const VERSION='Version 6.2';
+const VERSION='Version 6.3';
 /* Umweg-Server (TURN): Angaben vom Anbieter. ACHTUNG: Das Repository ist öffentlich, hier eingetragene Zugangsdaten kann jeder lesen. */
 const TURN_SERVER='';   // Adresse mit Port, z. B. name.anbieter.com:3478 (ohne "turn:")
 const TURN_USER='';
@@ -324,13 +324,13 @@ async function init(tablet,auto){
   if(code.length<5){$('err').textContent='Der Code braucht mindestens 5 Zeichen.';return}
   if(!window.isSecureContext||!crypto.subtle){$('err').textContent='Bitte die Seite über https:// öffnen.';return}
   $('err').textContent='';$('asTab').disabled=$('asPhone').disabled=true;
-  isTablet=tablet;
+  isTablet=tablet;let ready;
   if(tablet){
     full();
     audio=new (window.AudioContext||window.webkitAudioContext)();
     const l=document.createElement('link');l.rel='manifest';l.href='tablet.webmanifest';document.head.append(l);
     // Nach einem Neustart zeigt das Tablet sofort den Kalender, auch wenn die Kamera noch nicht bereit ist
-    if(auto)media();else if(!await media()){$('asTab').disabled=$('asPhone').disabled=false;return}
+    if(auto)ready=media();else if(!await media()){$('asTab').disabled=$('asPhone').disabled=false;return}
   }else await media();   // Kamera und Mikro vor dem Verbinden öffnen und offen lassen: so klappt die Direktverbindung zuverlässig
   store('code',code);store('role',tablet?'tab':'phone');
   await derive(code);await load();
@@ -338,8 +338,21 @@ async function init(tablet,auto){
   $(tablet?'tablet':'phone').hidden=false;
   if(tablet){document.body.classList.add('istablet');wake();draw();setInterval(draw,1000);addEventListener('resize',()=>{wallKey=listKey='';draw();fitVideo();fitImg($('photo'));fitImg($('pic'))})}
   else{$('name').value=state.name;$('weak').hidden=code.length>=10;render()}
+  note('Seite gestartet, '+VERSION);
+  alone();
+  // Erst verbinden, wenn Kamera und Mikro offen sind: Nur dann gibt Safari den direkten Weg im WLAN frei
+  await Promise.race([ready,new Promise(ok=>setTimeout(ok,10000))]);
   connect();
   setInterval(beat,5000);
+}
+/* Nur ein Fenster pro Gerät darf verbunden sein, sonst werfen sie sich gegenseitig hinaus. Das neueste gewinnt. */
+let paused=false;
+function alone(){
+  navigator.locks?.request('oma-'+(isTablet?'tablet':'handy'),{steal:true},()=>new Promise(()=>{})).catch(()=>{
+    paused=true;if(call)hangup();const c=conn;conn=null;c?.close();peer?.destroy();
+    note('In anderem Fenster geöffnet');
+    if(!isTablet){offline();$('online').textContent='Die App ist in einem anderen Tab offen';$('sync').textContent='Schließe diesen Tab.'}
+  });
 }
 function full(){
   const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;
@@ -366,13 +379,15 @@ addEventListener('click',()=>{
 });
 
 /* Verbindung */
-const logs=[];
+let logs=[],otherLog=[];
+try{logs=JSON.parse(store('log'))||[]}catch(e){}
 function note(t){
-  logs.push(new Date().toLocaleTimeString('de-DE')+' '+t);if(logs.length>8)logs.shift();
-  $(isTablet?'tver':'diag').textContent=VERSION+(tabletId?' · Kennung '+tabletId.slice(2,6):'')+'\n'+logs.join('\n')+(tech?'\n'+tech:'');
+  logs.push(new Date().toLocaleTimeString('de-DE')+' '+t);logs=logs.slice(-24);store('log',JSON.stringify(logs));
+  $(isTablet?'tver':'diag').textContent=VERSION+(tabletId?' · Kennung '+tabletId.slice(2,6):'')+'\n'+logs.slice(isTablet?-10:-24).join('\n')+(tech?'\n'+tech:'')+(otherLog.length?'\n\nTablet:\n'+otherLog.join('\n'):'');
 }
 let loading=false;
 function connect(){
+  if(paused)return;
   if(typeof Peer==='undefined'){
     if(loading)return;loading=true;
     const s=document.createElement('script');s.src='peerjs.min.js';
@@ -389,7 +404,28 @@ function connect(){
     if(!isTablet&&e.type==='peer-unavailable'){if(call)hangup();const c=conn;conn=null;c?.close();offline()}
   });
 }
-function dial(){if(!isTablet&&!conn&&peer&&peer.open)use(peer.connect(tabletId,{reliable:true}))}
+/* Hält der direkte Weg nicht, geht jeder dritte Versuch über den Umweg-Server. Der Weg, der hält, bleibt. */
+let fails=0,relay=false;
+function dial(){
+  if(isTablet||paused||conn||!peer||!peer.open)return;
+  const over=fails%3===2?!relay:relay;
+  peer.options.config={...peer.options.config,iceTransportPolicy:over?'relay':'all'};
+  note(over?'Rufe Tablet (Umweg)':'Rufe Tablet');
+  const c=peer.connect(tabletId,{reliable:true});if(!c)return;
+  c.over=over;use(c);
+}
+/* Welcher Weg wird benutzt? Nur die Art, keine Adressen. */
+async function way(c){
+  try{
+    const r=await c.peerConnection.getStats();let out='';
+    r.forEach(s=>{
+      if(s.type!=='candidate-pair'||!(s.selected||s.nominated)||s.state!=='succeeded')return;
+      const a=r.get(s.localCandidateId),b=r.get(s.remoteCandidateId);
+      out='Weg: '+[a?.networkType,a?.vpn?'VPN':'',a?.candidateType,'→',b?.candidateType,a?.protocol].filter(Boolean).join(' ')+', '+(s.bytesReceived||0)+' Bytes empfangen';
+    });
+    if(out)note(out);
+  }catch(e){}
+}
 /* Erst beweisen beide Seiten, dass sie den Geheimcode kennen. Vorher nimmt das Tablet nichts an. */
 function use(c){
   const mine=nonce();let chain=Promise.resolve();
@@ -398,11 +434,11 @@ function use(c){
     conn=c;seen=Date.now();
     // Kommt keine Verbindung zustande oder reißt sie ab, schnell neu versuchen
     setTimeout(()=>{if(!c.ok&&!c.busy)drop(c)},15000);
-    const hello=setInterval(()=>{if(c.ok||c.asked||conn!==c)clearInterval(hello);else if(c.open)c.send({t:'hallo'})},1000);
+    const hello=setInterval(()=>{if(c.ok||c.asked||conn!==c)clearInterval(hello);else if(c.open)c.send({t:'hallo'})},300);
   }
   c.on('iceStateChanged',x=>{
-    note('Direktverbindung: '+x);clearTimeout(c.lost);
-    if(!isTablet&&(x==='disconnected'||x==='failed'))c.lost=setTimeout(()=>drop(c),x==='failed'?500:5000);
+    note('Verbindung: '+x);clearTimeout(c.lost);if(x==='connected')setTimeout(way,700,c);if(x==='disconnected')way(c);
+    if(!isTablet&&(x==='disconnected'||x==='failed'))c.lost=setTimeout(()=>drop(c),x==='failed'?500:8000);
   });
   c.on('error',e=>note('FEHLER Verbindung: '+e.type));
   c.on('open',()=>{note('Leitung offen');if(isTablet)c.send({t:'frage',n:mine})});
@@ -413,11 +449,10 @@ function use(c){
   });
   c.on('close',()=>{if(conn===c){conn=null;queue=[];inflight=null;offline()}});
 }
-let fails=0;
 function drop(c){
   if(conn!==c)return;
-  conn=null;queue=[];inflight=null;c.close();fails++;offline();note('Neuer Versuch');
-  if(fails>1)$('sync').textContent='Das Tablet antwortet, aber die Verbindung hält nicht. Ist ein VPN an? Schalte es auf beiden Geräten aus.';
+  conn=null;queue=[];inflight=null;c.close();fails++;offline();note('Abgerissen, neuer Versuch');
+  if(fails>1)$('sync').textContent='Die Verbindung hält nicht. Ich probiere andere Wege …';
   setTimeout(dial,1000);
 }
 async function check(c,m,mine){
@@ -437,13 +472,15 @@ async function check(c,m,mine){
     if(m.t==='besetzt'){c.busy=true;offline();$('online').textContent='Oma telefoniert gerade';return}
     if(m.t!=='ok')return;
     if(m.p!==await proof('tablet',mine))return c.close();
-    c.ok=true;fails=0;online();
+    c.ok=true;online();setTimeout(()=>{if(conn===c){fails=0;relay=!!c.over}},20000);
     if(call)callState();
   }
   note('VERBUNDEN');queue=[];inflight=null;push();
+  if(isTablet)send({t:'log',l:logs.slice(-14)});
 }
 function send(m){if(conn&&conn.open&&conn.ok)conn.send(m)}
 function beat(){
+  if(paused)return;
   if(conn&&Date.now()-seen>30000){if(call)hangup();const c=conn;conn=null;c.close();offline()}
   if(!peer||peer.destroyed)return connect();
   if(peer.disconnected)peer.reconnect();
@@ -479,6 +516,7 @@ async function receive(m){
     if(m.t==='reload')location.reload();
   }else{
     if(m.t==='shown'&&m.id===live){liveOk=true;strip()}
+    if(m.t==='log'&&Array.isArray(m.l)){otherLog=m.l.map(String).slice(-14);note('Protokoll vom Tablet da')}
     if(m.t==='msg')toast(String(m.text));
   }
 }
@@ -730,10 +768,10 @@ function layout(){
 }
 function button(id,icon,text,off){const b=$(id);b.replaceChildren(el('i',icon),text);b.classList.toggle('aus',off);b.setAttribute('aria-pressed',off)}
 function tracks(){
-  // Das Handy schaltet Kamera und Mikro außerhalb eines Anrufs stumm. Am Tablet bleiben sie bereit (ohne etwas zu senden), damit Safari die Seite nicht schlafen legt.
+  // Außerhalb eines Anrufs bleiben Kamera und Mikro bereit, gesendet wird nichts. Nur so ist die Direktverbindung zuverlässig.
   if(stream){
-    stream.getAudioTracks().forEach(t=>t.enabled=isTablet||(!!call&&micOn));
-    stream.getVideoTracks().forEach(t=>t.enabled=isTablet||(!!call&&camOn));
+    stream.getAudioTracks().forEach(t=>t.enabled=isTablet||!call||micOn);
+    stream.getVideoTracks().forEach(t=>t.enabled=isTablet||!call||camOn);
   }
   if(isTablet)return;
   button('mic','🎤',micOn?'Mikro an':'Mikro aus',!micOn);
@@ -868,6 +906,7 @@ $('end').onclick=()=>hangup();
 /* Start */
 $('asTab').onclick=()=>init(true);
 $('asPhone').onclick=()=>init(false);
+addEventListener('visibilitychange',()=>{if(paused&&!isTablet&&!document.hidden)location.reload()},true);
 $('change').onclick=()=>{if(confirm('Dieses Gerät abmelden? Fotos und Termine bleiben gespeichert.')){store('role','');location.reload()}};
 if($('code').value&&store('role')==='phone')init(false);
 $('home').onclick=e=>{e.stopPropagation();store('role','');location.reload()};
